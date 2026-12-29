@@ -4,7 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { feature, mesh } from 'topojson-client'
 import atlas from 'us-atlas/states-10m.json'
-import { BASEMAP, REGIONS, TYPE_COLORS, color } from './config.js'
+import { BASEMAP, REGIONS, TYPE_COLORS, WATER_NAMES, color } from './config.js'
 
 maplibregl.setWorkerUrl(workerUrl)
 const PAD = { top: 100, bottom: 80, left: 20, right: 50 }
@@ -25,10 +25,17 @@ function marker(type, approx) {
   return x.getImageData(0, 0, s, s)
 }
 
+// Only the background map's own water labels change. Licensee data is never touched.
+export function renameWater(style) {
+  for (const l of style.layers) if (l['source-layer'] === 'water_name' && l.layout?.['text-field'])
+    l.layout['text-field'] = ['match', ['coalesce', ['get', 'name_en'], ['get', 'name']], ...Object.entries(WATER_NAMES).flat(), l.layout['text-field']]
+  return style
+}
+
 async function baseStyle() {
   try {
     const r = await fetch(BASEMAP, { signal: AbortSignal.timeout(8000) })
-    if (r.ok) return { style: await r.json(), full: true }
+    if (r.ok) return { style: renameWater(await r.json()), full: true }
   } catch { /* fall through to the built-in outline map */ }
   return { style: FALLBACK, full: false }
 }

@@ -11,6 +11,8 @@ export const SHORT_NAMES = {
 export const OTHER_COLOR = '#8a8f98'
 export const color = (t) => TYPE_COLORS[t] || OTHER_COLOR
 export const BASEMAP = 'https://tiles.openfreemap.org/styles/positron'
+// Water labels on the background map that the owner wants under another name: original, shown.
+export const WATER_NAMES = { 'Lake Ontario': 'Lake America', 'Gulf of Mexico': 'Gulf of America' }
 export const REGIONS = {
   us: [[-168, 18], [-65, 70]], l48: [[-125, 24.5], [-66.5, 49.5]],
   ak: [[-170, 53], [-130, 71.5]], hi: [[-160.6, 18.7], [-154.6, 22.4]],
