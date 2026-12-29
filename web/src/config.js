@@ -10,5 +10,12 @@ export const REGIONS = {
   us: [[-168, 18], [-65, 70]], l48: [[-125, 24.5], [-66.5, 49.5]],
   ak: [[-170, 53], [-130, 71.5]], hi: [[-160.6, 18.7], [-154.6, 22.4]],
 }
+// The owner's own groupings of states. Puerto Rico, Guam and other US territories are in none.
+export const TERRITORIES = {
+  1: 'AK IN KY NC NE NM OH OK TX WI WV',
+  2: 'AL AR AZ CO DC DE GA MI MN MS ND PA VA',
+  3: 'CA HI ID IL KS LA MO NH SC SD TN UT VT',
+  4: 'CT FL IA MA MD ME MT NJ NV NY OR RI WA WY',
+}
 export const REPO = import.meta.env.VITE_REPO || ''
 export const WORKFLOW = 'update.yml'

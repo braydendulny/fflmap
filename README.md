@@ -64,6 +64,7 @@ Use **Run workflow**, or the button on the admin page. The button needs a
 
 ## Maintaining it
 
+- **Territories changed:** edit the state lists in `TERRITORIES` in `web/src/config.js`.
 - **ATF moved its feed:** change `ATF_SERVICE` in `pipeline/config.py`, or the logic in `pipeline/atf.py`.
 - **ATF renamed a column:** add the new name to `ALIASES` in `pipeline/parse.py`.
 - **A good edition was refused:** the limits are in `pipeline/config.py`.

@@ -1,5 +1,5 @@
 import { Store, isApprox, day, edition, esc, getJSON, notices, num, PRECISION, when } from './data.js'
-import { color } from './config.js'
+import { TERRITORIES, color } from './config.js'
 import { createMap } from './map.js'
 import { showRecord, showStack } from './panel.js'
 
@@ -47,6 +47,7 @@ function stats(s) {
 function buildLists() {
   const present = new Set(store.r.type)
   $('types').innerHTML = allTypes.map((t) => `<li data-t="${esc(t)}" style="--c:${color(t)}"><label><input type="checkbox" checked><i>${esc(t)}</i><span>${esc(store.status.license_types[t] || 'Unrecognized type')}${present.has(t) ? '' : ' <em>(none in ATF’s list)</em>'}</span></label><button class="n" title="Show only this type"></button></li>`).join('')
+  $('terrs').innerHTML = Object.entries(TERRITORIES).map(([t, s]) => `<li data-r="${t}"><label><input type="checkbox"><span>Territory ${t}<small>${s}</small></span></label><button class="n" title="Show only Territory ${t}"></button></li>`).join('')
   $('states').innerHTML = Object.entries(store.states).sort((a, b) => a[1].localeCompare(b[1])).map(([c, n]) => `<li data-s="${c}"><label><input type="checkbox"><span>${n}</span></label><button class="n" title="Zoom to ${n} only"></button></li>`).join('')
 }
 
@@ -61,6 +62,12 @@ function apply() {
     li.querySelector('input').checked = f.states.has(li.dataset.s)
     li.querySelector('.n').textContent = num(result.byState[li.dataset.s] || 0)
   }
+  for (const li of $('terrs').children) {
+    const st = terrStates(li), on = st.filter((s) => f.states.has(s)).length, box = li.querySelector('input')
+    box.checked = on === st.length
+    box.indeterminate = on > 0 && on < st.length
+    li.querySelector('.n').textContent = num(st.reduce((n, s) => n + (result.byState[s] || 0), 0))
+  }
   $('q-clear').hidden = !$('q').value
   inView(view.view())
 }
@@ -71,6 +78,7 @@ function inView(b) {
   $('count').innerHTML = `<b>${num(result.rows.length)}</b> matching · <b>${num(store.countIn(result.rows, b))}</b> in view${off ? ` · ${num(off)} without a location` : ''}`
 }
 
+const terrStates = (li) => TERRITORIES[li.dataset.r].split(' ')
 const fit = () => view.fit(store.bounds(result.rows))
 function closePanel() { $('panel').hidden = true; delete $('panel').dataset.row; view.highlight() }
 function select(i) {
@@ -98,6 +106,12 @@ function wire() {
     e.target.checked ? f.states.add(s) : f.states.delete(s); apply(); f.states.size ? fit() : view.region('us')
   })
   $('states').addEventListener('click', (e) => { if (e.target.matches('.n')) { f.states = new Set([e.target.closest('li').dataset.s]); apply(); fit() } })
+  // A territory is a shortcut for its states, so the state list below always shows what is selected.
+  $('terrs').addEventListener('change', (e) => {
+    for (const s of terrStates(e.target.closest('li'))) e.target.checked ? f.states.add(s) : f.states.delete(s)
+    apply(); f.states.size ? fit() : view.region('us')
+  })
+  $('terrs').addEventListener('click', (e) => { if (e.target.matches('.n')) { f.states = new Set(terrStates(e.target.closest('li'))); apply(); fit() } })
   $('states-clear').onclick = () => { f.states = new Set(); apply(); view.region('us') }
   $('state-find').oninput = (e) => { const q = e.target.value.toUpperCase(); for (const li of $('states').children) li.hidden = !(li.textContent.toUpperCase().includes(q) || li.dataset.s === q) }
   $('reset').onclick = () => { clearSearch(); f.types = new Set(allTypes); f.states = new Set(); closePanel(); apply(); view.region('us') }

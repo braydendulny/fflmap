@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { TERRITORIES } from '../web/src/config.js'
 import { Store, decodeExpiry, notices } from '../web/src/data.js'
 
 // Invented rows for testing the filter engine only.
@@ -38,4 +39,9 @@ test('overdue and failure warnings', () => {
   expect(notices(s, new Date('2026-01-15T12:00:00Z'))).toEqual([])
   expect(notices(s, new Date('2026-01-17T00:00:00Z'))[0][1]).toMatch(/overdue/)
   expect(notices({ ...s, last_run: { status: 'failed' } }, new Date('2026-01-02'))[0][1]).toMatch(/failed/)
+})
+test('territories cover the 50 states and DC exactly once', () => {
+  const all = Object.values(TERRITORIES).flatMap((s) => s.split(' '))
+  expect(all.length).toBe(51)
+  expect(new Set(all).size).toBe(51)
 })
