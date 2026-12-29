@@ -34,7 +34,7 @@ test('expiry code', () => {
   expect(decodeExpiry('7I', now)).toBe(null)
 })
 test('overdue and failure warnings', () => {
-  const s = { next_due: '2026-01-15T00:00:00Z', last_success: '2026-01-01T00:00:00Z', overdue_grace_days: 1, dataset: {}, geocoding: { pending: 0 }, last_run: { status: 'success' } }
+  const s = { next_due: '2026-01-15T00:00:00Z', last_success: '2026-01-01T00:00:00Z', overdue_grace_days: 1, stale_source_days: 75, dataset: {}, geocoding: { pending: 0 }, last_run: { status: 'success' } }
   expect(notices(s, new Date('2026-01-15T12:00:00Z'))).toEqual([])
   expect(notices(s, new Date('2026-01-17T00:00:00Z'))[0][1]).toMatch(/overdue/)
   expect(notices({ ...s, last_run: { status: 'failed' } }, new Date('2026-01-02'))[0][1]).toMatch(/failed/)

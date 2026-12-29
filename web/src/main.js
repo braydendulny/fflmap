@@ -1,4 +1,4 @@
-import { Store, day, edition, esc, getJSON, notices, num, PRECISION, when } from './data.js'
+import { Store, isApprox, day, edition, esc, getJSON, notices, num, PRECISION, when } from './data.js'
 import { color } from './config.js'
 import { createMap } from './map.js'
 import { showRecord, showStack } from './panel.js'
@@ -34,18 +34,19 @@ function fail(t) { $('loading').innerHTML = esc(t); $('loading').classList.add('
 
 function stats(s) {
   const d = s.dataset, first = d.new_count == null
-  $('edition').textContent = `ATF ${edition(d.edition)} edition · updated ${day(s.last_success)}`
+  $('edition').textContent = `ATF list of ${edition(d.edition)} · checked ${day(s.last_success)}`
   const cell = (k, v, t = '') => `<div title="${esc(t)}"><dt>${k}</dt><dd>${v}</dd></div>`
   $('stats').innerHTML = cell('Records', num(d.record_count)) +
-    cell('Geocoded', `${num(s.precision.exact)} <small>${Math.round(100 * s.precision.exact / d.record_count)}%</small>`, 'Matched to a street address') +
+    cell('Geocoded', `${num(s.precision.atf + s.precision.census)} <small>${Math.round(100 * (s.precision.atf + s.precision.census) / d.record_count)}%</small>`, 'Matched to a street address') +
     cell('Approximate', num(s.precision.zip + s.precision.city), 'Shown at a ZIP or city center') +
-    cell('New', first ? '—' : num(d.new_count), first ? 'First edition loaded, so there is nothing to compare with yet' : `Compared with the previous edition`) +
-    cell('Removed', first ? '—' : num(d.removed_count), first ? 'First edition loaded, so there is nothing to compare with yet' : `Compared with the previous edition`) +
+    cell('New', first ? '—' : num(d.new_count), first ? 'First list loaded, so there is nothing to compare with yet' : `Compared with the previous list`) +
+    cell('Removed', first ? '—' : num(d.removed_count), first ? 'First list loaded, so there is nothing to compare with yet' : `Compared with the previous list`) +
     cell('Last ATF update', day(s.last_success), when(s.last_success))
 }
 
 function buildLists() {
-  $('types').innerHTML = allTypes.map((t) => `<li data-t="${esc(t)}" style="--c:${color(t)}"><label><input type="checkbox" checked><i>${esc(t)}</i><span>${esc(store.status.license_types[t] || 'Unrecognized type')}</span></label><button class="n" title="Show only this type"></button></li>`).join('')
+  const present = new Set(store.r.type)
+  $('types').innerHTML = allTypes.map((t) => `<li data-t="${esc(t)}" style="--c:${color(t)}"><label><input type="checkbox" checked><i>${esc(t)}</i><span>${esc(store.status.license_types[t] || 'Unrecognized type')}${present.has(t) ? '' : ' <em>(none in ATF’s list)</em>'}</span></label><button class="n" title="Show only this type"></button></li>`).join('')
   $('states').innerHTML = Object.entries(store.states).sort((a, b) => a[1].localeCompare(b[1])).map(([c, n]) => `<li data-s="${c}"><label><input type="checkbox"><span>${n}</span></label><button class="n" title="Zoom to ${n} only"></button></li>`).join('')
 }
 
@@ -132,7 +133,7 @@ function wire() {
       if (f.states.size) f.states.add(store.r.state[s.row])
       apply(); select(s.row)
       const p = store.r.prec[s.row]
-      if (p !== PRECISION.NONE) view.fly(store.r.lon[s.row], store.r.lat[s.row], p === PRECISION.EXACT ? 15 : 11)
+      if (p !== PRECISION.NONE) view.fly(store.r.lon[s.row], store.r.lat[s.row], isApprox(p) ? 11 : 15)
     } else {
       f.query = ''; f.scope = { state: s.state, city: s.city, zip: s.zip }
       if (s.state && f.states.size) f.states = new Set()

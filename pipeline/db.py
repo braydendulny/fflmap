@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS licensees (
   license_number TEXT, regn TEXT, dist TEXT, cnty TEXT, type TEXT, xprdte TEXT, seqn TEXT,
   license_name TEXT, business_name TEXT, street TEXT, city TEXT, state TEXT, zip TEXT,
   mail_street TEXT, mail_city TEXT, mail_state TEXT, mail_zip TEXT, phone TEXT,
+  atf_lat REAL, atf_lon REAL, atf_addr_type TEXT, atf_match TEXT,
+  atf_ok INTEGER NOT NULL DEFAULT 0, atf_reason TEXT,
   flags TEXT, address_key TEXT, first_edition TEXT);
 CREATE INDEX IF NOT EXISTS ix_lic_type_state ON licensees(type, state);
 CREATE INDEX IF NOT EXISTS ix_lic_state ON licensees(state, city);
@@ -50,6 +52,7 @@ CREATE TABLE IF NOT EXISTS update_runs (
 FIELDS = ["license_number", "regn", "dist", "cnty", "type", "xprdte", "seqn", "license_name",
           "business_name", "street", "city", "state", "zip", "mail_street", "mail_city",
           "mail_state", "mail_zip", "phone"]
+POSITION = ["atf_lat", "atf_lon", "atf_addr_type", "atf_match"]
 
 
 def now():
@@ -72,7 +75,8 @@ def current(con):
 
 def store_edition(con, meta, header, rows, records):
     """Swap in a validated edition. One transaction: all of it lands or none does."""
-    from .geocode import address_key
+    from .geocode import address_key, judge_atf_position
+    zips = {r["name"]: (r["lat"], r["lon"]) for r in con.execute("SELECT * FROM centroids WHERE kind='zip'")}
     old = {r["key"]: r for r in con.execute("SELECT * FROM licensees")}
     first = not old
     counts = {"new": 0, "removed": 0, "modified": 0}
@@ -97,20 +101,22 @@ def store_edition(con, meta, header, rows, records):
                     counts["modified"] += 1
                     log.append((ds, r["key"], "modified", json.dumps({f: was[f] for f in diff}),
                                 json.dumps({f: r[f] for f in diff})))
-            live.append((r["key"], ds, i, *[r[f] for f in FIELDS], json.dumps(r["flags"]),
+            why = judge_atf_position(r, zips)
+            live.append((r["key"], ds, i, *[r[f] for f in FIELDS], *[r[f] for f in POSITION],
+                         int(why is None), why, json.dumps(r["flags"]),
                          address_key(r), was["first_edition"] if was else meta["edition"]))
         for key, was in old.items():
             counts["removed"] += 1
             log.append((ds, key, "removed", json.dumps({f: was[f] for f in FIELDS}), None))
         con.execute("DELETE FROM licensees")
-        con.executemany(f"INSERT INTO licensees(key,dataset_id,line_no,{','.join(FIELDS)},flags,"
-                        f"address_key,first_edition) VALUES ({','.join('?' * (len(FIELDS) + 6))})", live)
+        con.executemany(f"INSERT INTO licensees(key,dataset_id,line_no,{','.join(FIELDS + POSITION)},atf_ok,atf_reason,flags,"
+                        f"address_key,first_edition) VALUES ({','.join('?' * (len(FIELDS) + len(POSITION) + 8))})", live)
         con.executemany("INSERT INTO changes(dataset_id,key,kind,before,after) VALUES (?,?,?,?,?)", log)
         con.execute("INSERT INTO dataset_counts SELECT ?,state,type,COUNT(*) FROM licensees "
                     "GROUP BY state,type", (ds,))
         con.execute("INSERT OR IGNORE INTO geocodes(address_key,street,city,state,zip) "
                     "SELECT address_key,street,city,state,substr(zip,1,5) FROM licensees "
-                    "WHERE address_key IS NOT NULL GROUP BY address_key")
+                    "WHERE atf_ok=0 AND address_key IS NOT NULL GROUP BY address_key")
         # The first import has nothing to compare with, so it has no change counts.
         if first:
             counts = dict.fromkeys(counts)

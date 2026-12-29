@@ -4,19 +4,27 @@ An interactive map of the licensees in ATF's published
 [listing of Federal Firearms Licensees](https://www.atf.gov/firearms/listing-federal-firearms-licensees),
 built to refresh every 14 days.
 
-> **Status: not live yet.** ATF's web firewall returned "403 Access Denied" to the workspace
-> where this was built, so the download in `pipeline/atf.py` has **not** been confirmed against
-> ATF's real files or from GitHub's servers. No ATF data has been loaded. Everything after the
-> download has been tested with invented rows, and the Census geocoder with public buildings.
+## Where the data comes from
+
+ATF's website (atf.gov) refuses automated requests with "403 Access Denied", from both the workspace
+where this was built and GitHub's servers. The updater therefore reads
+[ATF's own open-data feed](https://opendata-atf-geoplatform.hub.arcgis.com/datasets/e7a13c9919314e51b240031e697ae095_0/explore),
+which ATF fills from the same listing and [lists on data.gov](https://catalog.data.gov/dataset/federal-firearms-licensees).
+It carries the listing's columns plus a map position for nearly every record.
+
+- ATF describes the feed as updated monthly. This app checks every 14 days, so some checks find no new list.
+- The feed gives the date ATF last changed it, not the month the list covers. That date is shown on the map.
+- Type 03 (collector) licenses are not in ATF's list, so that filter shows zero.
+- License status is not in ATF's list, so the panel says it is not published.
 
 ## How it works
 
 | Part | Where | What it does |
 |---|---|---|
-| Retrieval | `pipeline/atf.py`, `http.py` | Finds and downloads the newest edition from atf.gov |
+| Retrieval | `pipeline/atf.py`, `http.py` | Downloads ATF's open-data feed and checks the download is complete |
 | Processing | `pipeline/parse.py`, `validate.py` | Reads text or XLSX, normalizes, flags problems, refuses bad editions |
 | Database | `pipeline/db.py`, `storage.py` | SQLite: original rows, normalized records, changes, geocodes, update history |
-| Geocoding | `pipeline/geocode.py` | US Census batch geocoder, cached by address |
+| Geocoding | `pipeline/geocode.py` | Checks ATF's positions; sends the rest to the US Census geocoder, cached by address |
 | Export | `pipeline/export.py` | Compact files the browser loads |
 | Schedule | `.github/workflows/update.yml` | Runs the update and publishes the site |
 | Web app | `web/src/` | `data.js` filters and search, `map.js` map, `panel.js` details, `main.js` page, `admin.js` admin |
@@ -37,8 +45,8 @@ page, the map shows a warning, and GitHub marks the run as failed.
 
 1. Merge this code to `main`.
 2. In **Settings > Pages**, set **Source** to **GitHub Actions**.
-3. In **Actions > Update FFL data**, choose **Run workflow**. The first run geocodes every address and
-   can take hours; later runs only look up new addresses. Unfinished work continues the next day.
+3. In **Actions > Update FFL data**, choose **Run workflow**. A run
+   takes a few minutes.
 4. The site appears at `https://<owner>.github.io/<repository>/`, with the admin page at `/admin.html`.
 
 ## Refreshing by hand
@@ -49,16 +57,14 @@ Use **Run workflow**, or the button on the admin page. The button needs a
 
 ## Reading the map
 
-- A solid marker was matched to its street address. Census places it along the street, not on the rooftop.
+- A solid marker is at its street address: ATF's own position, or a Census match placed along the street.
 - A ring is approximate: the center of its ZIP code or city. The panel says which, and why.
 - Records that share a point are listed one by one, never merged.
 - "New" and "Removed" compare the two latest editions. A renewal counts as modified, not new.
-- License status is not a field in the file layout the parser expects, so the panel says it is not published.
 
 ## Maintaining it
 
-- **ATF changed its site:** fix `pipeline/atf.py`. To load one known file meanwhile, give its atf.gov
-  address and edition in **Run workflow**.
+- **ATF moved its feed:** change `ATF_SERVICE` in `pipeline/config.py`, or the logic in `pipeline/atf.py`.
 - **ATF renamed a column:** add the new name to `ALIASES` in `pipeline/parse.py`.
 - **A good edition was refused:** the limits are in `pipeline/config.py`.
 
@@ -66,5 +72,7 @@ Use **Run workflow**, or the button on the admin page. The button needs a
 
     pip install -r requirements.txt pytest && npm ci
     python -m pytest && npm test
-    python -m pipeline.run update --file listing.txt --edition 2026-12
+    python -m pipeline.run update 
     npm run dev
+
+To load a list downloaded by hand from atf.gov, add `--file listing.txt --edition 2026-12-02` to the update.

@@ -1,78 +1,97 @@
-"""Find and download the newest complete FFL listing from ATF.
+"""Find and download the newest FFL listing that ATF publishes.
 
-This is the only file that knows how atf.gov is laid out. If ATF changes its
-site, fix it here. A refusal or a layout change raises an error, which the
-update records and shows; older data is never passed off as new.
+Source: ATF's own feature service on ArcGIS Online, listed on data.gov. ATF fills it
+from the listing on atf.gov. The atf.gov pages themselves answer automated requests
+with HTTP 403, so they are not used.
+
+This is the only file that knows where ATF keeps its data. If ATF moves it, fix it
+here. Any refusal or surprise raises an error, which the update records and shows;
+older data is never passed off as new.
 """
+import json
 import re
+import time
 from collections import namedtuple
 from datetime import datetime, timezone
-from email.utils import parsedate_to_datetime
 from pathlib import Path
-from urllib.parse import unquote, urljoin, urlparse
+from urllib.parse import urlencode
 
 from . import config, http
 
 Listing = namedtuple("Listing", "data url filename suffix edition published_at")
-# ATF names each edition's page by month, for example /2025-09-complete-listing.
-EDITION_PAGE = "https://www.atf.gov/{edition}-complete-listing"
-FILE_LINK = re.compile(r'href="([^"]*(?:/media/\d+/download|\.(?:xlsx|csv|txt))[^"]*)"', re.I)
+PAGE = 2000             # the service's own maximum
+PAUSE = 0.5
+# ATF's list columns carry this prefix; the rest are ATF's own geocoding results.
+LIST_PREFIX = "USER_"
+POSITION_FIELDS = ["Status", "Score", "Addr_type", "Match_addr", "RegionAbbr", "Postal"]
 
 
 class SourceError(Exception):
     pass
 
 
-def recent_editions(today=None):
-    d = today or datetime.now(timezone.utc)
-    m = d.year * 12 + d.month - 1
-    return [f"{(m - i) // 12}-{(m - i) % 12 + 1:02d}" for i in range(config.EDITION_LOOKBACK_MONTHS)]
+def _get(path, **params):
+    """Ask ATF's service. ArcGIS reports errors inside a 200 answer, so look for them."""
+    url = f"{config.ATF_SERVICE}{path}?{urlencode({'f': 'json', **params})}"
+    try:
+        out = json.loads(http.request(url).body)
+    except http.FetchError as e:
+        if e.status == 403:
+            raise SourceError("ATF's data service refused this server (HTTP 403).") from e
+        raise
+    except ValueError as e:
+        raise SourceError("ATF's data service did not answer with JSON.") from e
+    if "error" in out:
+        raise SourceError(f"ATF's data service answered: {out['error'].get('message') or out['error']}")
+    return out
 
 
-def _suffix(data):
-    return ".xlsx" if data[:4] == b"PK\x03\x04" else ".txt"
+def _edited(meta):
+    ms = (meta.get("editingInfo") or {}).get("dataLastEditDate")
+    if not ms:
+        raise SourceError("ATF's data service no longer says when its data last changed.")
+    return datetime.fromtimestamp(ms / 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _listing(resp, edition):
-    name = re.search(r'filename="?([^";]+)', resp.headers.get("Content-Disposition") or "")
-    name = name.group(1) if name else unquote(urlparse(resp.url).path.rsplit("/", 1)[-1])
-    stamp = resp.headers.get("Last-Modified")
-    published = parsedate_to_datetime(stamp).strftime("%Y-%m-%dT%H:%M:%SZ") if stamp else None
-    return Listing(resp.body, resp.url, name, _suffix(resp.body), edition, published)
+def published_at():
+    """When ATF last changed the data. Lets an update skip a list it already has."""
+    return _edited(_get(""))
 
 
 def fetch_latest():
-    """Try this month, then earlier months, and return the first edition ATF has published."""
-    for edition in recent_editions():
-        page_url = EDITION_PAGE.format(edition=edition)
-        try:
-            page = http.request(page_url)
-        except http.FetchError as e:
-            if e.status == 404:
-                continue
-            if e.status == 403:
-                raise SourceError("ATF's website refused this server (HTTP 403).") from e
-            raise
-        if not re.match(rb"\s*<", page.body[:50]):
-            return _listing(page, edition)
-        body = page.body.decode("utf-8", "replace")
-        main = re.search(r"<main.*?</main>", body, re.S)
-        links = list(dict.fromkeys(FILE_LINK.findall(main.group(0) if main else body)))
-        if len(links) != 1:
-            raise SourceError(f"Expected one data file on {page_url} but found {len(links)}. ATF may have changed its site.")
-        return _listing(http.request(urljoin(page_url, links[0])), edition)
-    raise SourceError(f"ATF has no complete listing for the last {config.EDITION_LOOKBACK_MONTHS} months at the "
-                      "expected address. ATF may have changed its site.")
+    meta = _get("")
+    published = _edited(meta)
+    oid = meta.get("objectIdField") or "ObjectID"
+    names = [f["name"] for f in meta["fields"]]
+    fields = [n for n in names if n.startswith(LIST_PREFIX)] + [n for n in POSITION_FIELDS if n in names]
+    if not any(n.startswith(LIST_PREFIX) for n in fields):
+        raise SourceError("ATF's data service no longer has the licensee columns.")
+    total = _get("/query", where="1=1", returnCountOnly="true")["count"]
+    rows, last = [], -1
+    while True:
+        page = _get("/query", where=f"{oid}>{last}", outFields=",".join([oid, *fields]), orderByFields=oid,
+                    resultRecordCount=PAGE, outSR=4326).get("features", [])
+        if not page:
+            break
+        for f in page:
+            g = f.get("geometry") or {}
+            rows.append([*(f["attributes"].get(n) for n in fields), g.get("y"), g.get("x")])
+        last = page[-1]["attributes"][oid]
+        time.sleep(PAUSE)
+    if len(rows) != total:
+        raise SourceError(f"ATF's data service listed {total:,} records but delivered {len(rows):,}.")
+    if published_at() != published:
+        raise SourceError("ATF changed the data during the download. The next run will fetch the new list.")
+    head = [n.removeprefix(LIST_PREFIX) if n.startswith(LIST_PREFIX) else "ATF_" + n for n in fields]
+    data = json.dumps({"source": config.ATF_SERVICE, "published_at": published,
+                       "columns": [*head, "ATF_LAT", "ATF_LON"], "rows": rows}, separators=(",", ":")).encode()
+    return Listing(data, config.ATF_DATASET_PAGE, f"atf-ffl-{published[:10]}.json", ".json", published[:10], published)
 
 
-def from_file(source, edition):
-    """Load one listing an administrator chose: an atf.gov address or a local file."""
-    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", edition or ""):
-        raise SourceError("Give the edition as YYYY-MM.")
-    if "://" in source:
-        u = urlparse(source)
-        if u.scheme != "https" or not (u.hostname == "atf.gov" or (u.hostname or "").endswith(".atf.gov")):
-            raise SourceError("Only https://…atf.gov addresses are accepted.")
-        return _listing(http.request(source), edition)
-    data = Path(source).read_bytes()
-    return Listing(data, config.ATF_LISTING_PAGE, Path(source).name, _suffix(data), edition, None)
+def from_file(path, edition):
+    """Load a listing file an administrator downloaded from atf.gov by hand."""
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])-\d\d", edition or ""):
+        raise SourceError("Give the list's date as YYYY-MM-DD.")
+    data = Path(path).read_bytes()
+    suffix = ".xlsx" if data[:4] == b"PK\x03\x04" else ".json" if data[:1] == b"{" else ".txt"
+    return Listing(data, config.ATF_LISTING_PAGE, Path(path).name, suffix, edition, None)

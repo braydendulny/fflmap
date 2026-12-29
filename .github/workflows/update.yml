@@ -6,13 +6,6 @@ on:
   schedule:
     - cron: '17 9 * * *'
   workflow_dispatch:
-    inputs:
-      file_url:
-        description: 'Optional: atf.gov link to one listing file, used only if automatic discovery fails'
-        default: ''
-      edition:
-        description: 'Edition of that file, as YYYY-MM'
-        default: ''
   push:
     branches: [main]
 permissions:
@@ -26,6 +19,7 @@ jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    environment: { name: github-pages }
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -42,13 +36,10 @@ jobs:
         run: python -m pipeline.storage pull
       - name: Update
         id: update
-        env:
-          FILE_URL: ${{ inputs.file_url }}
-          EDITION: ${{ inputs.edition }}
         run: |
           set +e
           case "$GITHUB_EVENT_NAME" in
-            workflow_dispatch) python -m pipeline.run update --trigger manual ${FILE_URL:+--file "$FILE_URL"} ${EDITION:+--edition "$EDITION"} ;;
+            workflow_dispatch) python -m pipeline.run update --trigger manual ;;
             schedule) python -m pipeline.run update --trigger schedule ;;
             push) python -m pipeline.run export ;;
           esac

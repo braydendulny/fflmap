@@ -1,5 +1,6 @@
 // Loads the exported dataset and answers filter and search questions. No DOM or map code here.
-export const PRECISION = { EXACT: 0, ZIP: 1, CITY: 2, NONE: 3 }
+export const PRECISION = { EXACT: 0, ZIP: 1, CITY: 2, NONE: 3, CENSUS: 4 }
+export const isApprox = (p) => p === PRECISION.ZIP || p === PRECISION.CITY
 
 export async function getJSON(path) {
   const r = await fetch(path)
@@ -71,7 +72,7 @@ export class Store {
     const { lat, lon, type, prec } = this.r
     const features = []
     for (const i of rows) if (prec[i] !== PRECISION.NONE)
-      features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [lon[i], lat[i]] }, properties: { i, k: `${type[i]}${prec[i] ? 'a' : ''}` } })
+      features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [lon[i], lat[i]] }, properties: { i, k: `${type[i]}${isApprox(prec[i]) ? 'a' : ''}` } })
     return { type: 'FeatureCollection', features }
   }
 
@@ -124,6 +125,9 @@ export function notices(status, now = new Date()) {
     out.push(['warn', `This data is overdue for an update. ATF was last checked successfully on ${day(status.last_success)}, so recent changes may be missing.`])
   if (run?.status === 'failed')
     out.push(['warn', `The latest update attempt (${day(run.finished_at)}) failed. ${status.dataset ? 'You are seeing the last list that passed validation.' : ''}`])
+  const src = status.dataset?.edition
+  if (src && now - new Date(src) > status.stale_source_days * 864e5)
+    out.push(['warn', `ATF has not changed its own list since ${edition(src)}, so this data may be out of date even though the updater is working.`])
   const g = status.geocoding
   if (status.dataset && g.pending) out.push(['info', `${num(g.pending)} addresses are still waiting to be geocoded. They are shown at their ZIP or city center for now.`])
   return out
@@ -132,5 +136,5 @@ export function notices(status, now = new Date()) {
 export const num = (n) => (n == null ? '—' : n.toLocaleString('en-US'))
 export const day = (s) => (s ? new Date(s).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '—')
 export const when = (s) => (s ? new Date(s).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '—')
-export const edition = (e) => (e ? new Date(`${e}-15T12:00`).toLocaleDateString('en-US', { year: 'numeric', month: 'long' }) : 'unknown')
+export const edition = (e) => day(`${e}T12:00`)
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)

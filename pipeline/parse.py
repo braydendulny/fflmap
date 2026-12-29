@@ -4,6 +4,7 @@ Nothing is dropped here: a problem with a record becomes a flag on that record.
 """
 import csv
 import io
+import json
 import re
 import zipfile
 from collections import Counter
@@ -29,6 +30,10 @@ ALIASES = {
     "mail_state": ["mailstate", "mailingstate"],
     "mail_zip": ["mailzipcode", "mailingzipcode", "mailzip"],
     "phone": ["voicephone", "voicetelephone", "phone"],
+    # Position columns, present only in ATF's open-data feed.
+    "atf_status": ["atfstatus"], "atf_score": ["atfscore"], "atf_addr_type": ["atfaddrtype"],
+    "atf_match": ["atfmatchaddr"], "atf_state": ["atfregionabbr"], "atf_zip": ["atfpostal"],
+    "atf_lat": ["atflat"], "atf_lon": ["atflon"],
 }
 REQUIRED = ["regn", "dist", "cnty", "type", "xprdte", "seqn", "license_name",
             "street", "city", "state", "zip"]
@@ -50,6 +55,12 @@ def map_header(cells):
 
 
 def _rows(data: bytes):
+    if data[:1] == b"{":
+        d = json.loads(data)
+        yield d["columns"]
+        for row in d["rows"]:
+            yield ["" if c is None else str(c) for c in row]
+        return
     if data[:4] == b"PK\x03\x04":
         names = zipfile.ZipFile(io.BytesIO(data)).namelist()
         if "xl/workbook.xml" not in names:
@@ -124,6 +135,7 @@ def normalise(columns, row):
     r["zip"], r["mail_zip"] = _zip(get("zip")), _zip(get("mail_zip"))
     r["license_number"] = "-".join(r[k] for k in ("regn", "dist", "cnty", "type", "xprdte", "seqn"))
 
+    r["atf_lat"], r["atf_lon"] = (float(r[k]) if r[k] else None for k in ("atf_lat", "atf_lon"))
     flags = []
     if r["type"] not in LICENSE_TYPES:
         flags.append("unrecognised_type")

@@ -8,7 +8,7 @@ from . import config
 from .db import current, now
 from .geocode import km, place_name
 
-EXACT, ZIP, CITY, NONE = 0, 1, 2, 3     # location precision codes, mirrored in web/src/data.js
+EXACT, ZIP, CITY, NONE, CENSUS = 0, 1, 2, 3, 4     # location precision codes, mirrored in web/src/data.js
 
 
 def _dump(path, obj):
@@ -26,7 +26,7 @@ def schedule(con):
 
 
 def geocode_stats(con):
-    q = ("SELECT COALESCE(g.status,'failed') s, COUNT(*) n FROM licensees l "
+    q = ("SELECT CASE WHEN l.atf_ok THEN 'matched' ELSE COALESCE(g.status,'failed') END s, COUNT(*) n FROM licensees l "
          "LEFT JOIN geocodes g USING(address_key) GROUP BY s")
     d = {r["s"]: r["n"] for r in con.execute(q)}
     return d.get("matched", 0), d.get("failed", 0), d.get("pending", 0)
@@ -40,9 +40,9 @@ def export(con, out=None):
     runs = [dict(r) for r in con.execute("SELECT * FROM update_runs ORDER BY id DESC LIMIT 200")]
     matched, failed, pending = geocode_stats(con)
     status = {
-        "generated_at": now(), "source_page": config.ATF_LISTING_PAGE,
+        "generated_at": now(), "source_page": config.ATF_DATASET_PAGE, "listing_page": config.ATF_LISTING_PAGE,
         "license_types": config.LICENSE_TYPES, "states": config.STATES,
-        "refresh_days": config.REFRESH_DAYS, "overdue_grace_days": config.OVERDUE_GRACE_DAYS,
+        "refresh_days": config.REFRESH_DAYS, "stale_source_days": config.STALE_SOURCE_DAYS, "overdue_grace_days": config.OVERDUE_GRACE_DAYS,
         "last_success": last_ok, "next_due": due, "last_run": runs[0] if runs else None,
         "dataset": {k: ds[k] for k in ds.keys() if k not in ("header", "is_current")} if ds else None,
         "geocoding": {"matched": matched, "failed": failed, "pending": pending},
@@ -62,8 +62,10 @@ def export(con, out=None):
     for i, r in enumerate(rows):
         lat = lon = None
         prec = NONE
-        if r["gs"] == "matched":
-            lat, lon, prec = r["lat"], r["lon"], EXACT
+        if r["atf_ok"]:
+            lat, lon, prec = r["atf_lat"], r["atf_lon"], EXACT
+        elif r["gs"] == "matched":
+            lat, lon, prec = r["lat"], r["lon"], CENSUS
         else:
             z = cent.get(("zip", r["zip"][:5]))
             p = cent.get(("place", f"{r['state']}|{place_name(r['city'])}"))
@@ -83,13 +85,15 @@ def export(con, out=None):
             "street": r["street"], "phone": r["phone"],
             "mail": [r["mail_street"], r["mail_city"], r["mail_state"], r["mail_zip"]],
             "flags": json.loads(r["flags"]), "first_edition": r["first_edition"],
-            "match": r["match_type"], "matched": r["matched_address"], "reason": r["reason"],
+            "match": r["atf_addr_type"] if prec == EXACT else r["match_type"],
+            "matched": r["atf_match"] if prec == EXACT else r["matched_address"],
+            "reason": None if prec in (EXACT, CENSUS) else r["reason"] or r["atf_reason"], "atf_reason": r["atf_reason"],
             "geocoded_at": r["last_attempt"]}
-        if prec != EXACT:
+        if prec not in (EXACT, CENSUS):
             failures.append((r["license_number"], r["license_name"], r["street"], r["city"], r["state"], r["zip"],
                              {ZIP: "Shown at ZIP centre", CITY: "Shown at city centre", NONE: "Not on map"}[prec],
                              r["reason"] or ("Waiting to be geocoded" if r["address_key"] else "No usable street address")))
-    status["precision"] = {"exact": precision[EXACT], "zip": precision[ZIP], "city": precision[CITY],
+    status["precision"] = {"atf": precision[EXACT], "census": precision[CENSUS], "zip": precision[ZIP], "city": precision[CITY],
                            "none": precision[NONE]}
     status["version"] = f"{ds['id']}-{matched}-{failed}"
     _dump(out / "records.json", {"version": status["version"], "cities": list(cities), **cols})

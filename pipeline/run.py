@@ -6,6 +6,7 @@
   python -m pipeline.run export                      write the web data files
 """
 import argparse
+import gzip
 import hashlib
 import json
 import sys
@@ -26,12 +27,17 @@ def update(con, trigger, source_file=None, edition=None):
                           (trigger, db.now())).lastrowid
     status, msg, ds, counts, warnings, cur = "failed", "", None, {}, [], db.current(con)
     try:
+        load_centroids_if_possible(con)
+        if not source_file and cur and atf.published_at() == cur["published_at"]:
+            status, ds = "no_change", cur["id"]
+            msg = f"ATF has not changed its list since {cur['edition']}."
+            return status
         f = atf.from_file(source_file, edition) if source_file else atf.fetch_latest()
         sha = hashlib.sha256(f.data).hexdigest()
         config.RAW_DIR.mkdir(parents=True, exist_ok=True)
-        (config.RAW_DIR / f"atf-ffl-{f.edition}-{sha[:10]}{f.suffix}").write_bytes(f.data)
+        (config.RAW_DIR / f"atf-ffl-{f.edition}-{sha[:10]}{f.suffix}.gz").write_bytes(gzip.compress(f.data, mtime=0))
         if cur and sha == cur["sha256"]:
-            status, msg, ds = "no_change", f"ATF's newest list is still the {cur['edition']} edition.", cur["id"]
+            status, msg, ds = "no_change", f"ATF's newest list is still the one from {cur['edition']}.", cur["id"]
         else:
             header, columns, rows = parse.read_file(f.data)
             records = parse.normalise_all(columns, rows)
@@ -39,9 +45,15 @@ def update(con, trigger, source_file=None, edition=None):
             meta = dict(edition=f.edition, source_url=f.url, filename=f.filename, sha256=sha,
                         bytes=len(f.data), published_at=f.published_at, retrieved_at=db.now())
             ds, counts = db.store_edition(con, meta, header, rows, records)
-            status, msg = "success", f"Loaded the {f.edition} edition."
+            status, msg = "success", f"Loaded ATF's list of {f.edition}."
     except Exception as e:      # every failure must be recorded and shown, whatever its kind
         msg = f"{type(e).__name__}: {e}"
+    finally:
+        _record(con, run, status, msg, ds, counts, warnings)
+    return status
+
+
+def _record(con, run, status, msg, ds, counts, warnings):
     now_ds = db.current(con)
     with con:
         con.execute("UPDATE update_runs SET finished_at=?,status=?,message=?,dataset_id=?,edition=?,records=?,"
@@ -49,7 +61,14 @@ def update(con, trigger, source_file=None, edition=None):
                     (db.now(), status, msg, ds, now_ds and now_ds["edition"], now_ds and now_ds["record_count"],
                      counts.get("new"), counts.get("removed"), counts.get("modified"), json.dumps(warnings), run))
     print(f"[{status}] {msg}")
-    return status
+
+
+def load_centroids_if_possible(con):
+    """ZIP centres sharpen the position checks, but a Census outage must not stop an update."""
+    try:
+        geocode.load_centroids(con)
+    except Exception as e:
+        print(f"Census ZIP centres are unavailable: {e}", file=sys.stderr)
 
 
 def run_geocoding(con, minutes):
@@ -74,8 +93,8 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog="pipeline")
     p.add_argument("command", choices=["update", "geocode", "export"])
     p.add_argument("--trigger", choices=["schedule", "manual"], default="manual")
-    p.add_argument("--file", help="load a listing file already downloaded from ATF")
-    p.add_argument("--edition", help="YYYY-MM of --file")
+    p.add_argument("--file", help="load a listing file already downloaded from atf.gov")
+    p.add_argument("--edition", help="date of --file, YYYY-MM-DD")
     p.add_argument("--geocode-minutes", type=float, default=240)
     a = p.parse_args(argv)
     con = db.connect()

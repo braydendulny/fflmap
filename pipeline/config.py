@@ -9,11 +9,15 @@ RAW_DIR = WORK / "raw"
 EXPORT_DIR = Path(os.environ.get("FFL_EXPORT_DIR", ROOT / "web" / "public" / "data"))
 
 ATF_LISTING_PAGE = "https://www.atf.gov/firearms/listing-federal-firearms-licensees"
-USER_AGENT = "Mozilla/5.0 (compatible; ffl-map-updater/1.0)"
+ATF_DATASET_PAGE = ("https://opendata-atf-geoplatform.hub.arcgis.com/datasets/"
+                    "e7a13c9919314e51b240031e697ae095_0/explore")
+ATF_SERVICE = ("https://services6.arcgis.com/PrP5ZtrES07DmVmv/arcgis/rest/services/"
+               "Federal_Firearm_Licensees_locations/FeatureServer/0")
+USER_AGENT = "ffl-map-updater/1.0"
 
 REFRESH_DAYS = 14          # how often ATF is checked
 OVERDUE_GRACE_DAYS = 1     # the site warns this many days after a missed refresh
-EDITION_LOOKBACK_MONTHS = 6
+STALE_SOURCE_DAYS = 75     # ATF says monthly; warn if its own data gets older than this
 
 # Validation limits
 MIN_ROWS = int(os.environ.get("FFL_MIN_ROWS", "40000"))
@@ -28,8 +32,10 @@ CENSUS_BATCH_URL = "https://geocoding.geo.census.gov/geocoder/locations/addressb
 CENSUS_BENCHMARK = "Public_AR_Current"
 GEOCODE_BATCH = 2500       # Census allows 10,000; smaller batches time out less
 GEOCODE_PAUSE = 2.0
+# ATF address match types precise enough to call a street-address position.
+STREET_LEVEL = {"PointAddress", "Subaddress", "StreetAddress", "StreetAddressExt"}
 GEOCODE_RETRY_DAYS = 90    # failed addresses are tried again after this long
-GEOCODE_MAX_ZIP_KM = 60    # a match further than this from its ZIP is rejected
+GEOCODE_MAX_ZIP_KM = 60    # a match further than this from its ZIP is rejected unless the ZIP agrees
 ZIP_CITY_MAX_KM = 150       # beyond this a ZIP and its city are treated as contradicting
 GAZETTEER_BASE = "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/"
 

@@ -1,10 +1,11 @@
 """Rows here are invented test inputs. They never reach the application's data."""
 import json
+import re
 from types import SimpleNamespace
 
 import pytest
 
-from pipeline import config, db, export, geocode, http, parse, validate
+from pipeline import atf, config, db, export, geocode, http, parse, run, validate
 
 HEAD = ("LIC_REGN LIC_DIST LIC_CNTY LIC_TYPE LIC_XPRDTE LIC_SEQN LICENSE_NAME BUSINESS_NAME PREMISE_STREET "
         "PREMISE_CITY PREMISE_STATE PREMISE_ZIP_CODE MAIL_STREET MAIL_CITY MAIL_STATE MAIL_ZIP_CODE VOICE_PHONE").split()
@@ -77,6 +78,43 @@ def test_diff_ignores_nothing_and_survives_renewal():
     assert con.execute("SELECT COUNT(*) FROM raw_records").fetchone()[0] == 6
 
 
+def feed(edited, rows, count=None):
+    cols = ["USER_" + h for h in HEAD] + atf.POSITION_FIELDS
+
+    def fake(url, **_):
+        if "returnCountOnly" in url:
+            out = {"count": len(rows) if count is None else count}
+        elif "/query" in url:
+            after = int(re.search(r"ObjectID%3E(-?\d+)", url).group(1))
+            out = {"features": [{"attributes": {"ObjectID": i, **dict(zip(cols, r))}, "geometry": {"x": -74.03, "y": 40.74}}
+                                for i, r in enumerate(rows) if i > after][:2]}
+        else:
+            out = {"objectIdField": "ObjectID", "fields": [{"name": c} for c in cols],
+                   "editingInfo": {"dataLastEditDate": edited}}
+        return SimpleNamespace(body=json.dumps(out).encode())
+    return fake
+
+
+def test_feed_update_end_to_end(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "RAW_DIR", tmp_path)
+    monkeypatch.setattr(atf, "PAUSE", 0)
+    monkeypatch.setattr(geocode, "load_centroids", lambda con: None)
+    monkeypatch.setattr(validate, "check", lambda *a: [])
+    con = db.connect(":memory:")
+    good = ["M", 100, "PointAddress", "1 Main St", "NJ", "07030"]
+    rows = [[*line(str(i)), *good] for i in range(4)] + [[*line("9"), "M", 100, "Postal", "07030", "NJ", "07030"]]
+    monkeypatch.setattr(http, "request", feed(1764700000000, rows))
+    assert run.update(con, "manual") == "success"
+    assert [r[0] for r in con.execute("SELECT atf_ok FROM licensees ORDER BY seqn")] == [1, 1, 1, 1, 0]
+    assert con.execute("SELECT COUNT(*) FROM geocodes").fetchone()[0] == 1
+    assert run.update(con, "schedule") == "no_change"
+    monkeypatch.setattr(http, "request", feed(1767400000000, rows[:3], count=99))
+    assert run.update(con, "schedule") == "failed"          # a partial download never replaces good data
+    assert db.current(con)["record_count"] == 5
+    assert [r[0] for r in con.execute("SELECT status FROM update_runs")] == ["success", "no_change", "failed"]
+    assert "delivered 3" in con.execute("SELECT message FROM update_runs WHERE id=3").fetchone()[0]
+
+
 def test_failed_store_leaves_current_data():
     con = db.connect(":memory:")
     store(con, [line("1")])
@@ -122,7 +160,7 @@ def test_geocoding_caches_and_rejects_bad_matches(monkeypatch, tmp_path):
     assert geocode.run(con, log=lambda *_: None) == 0   # nothing is looked up twice
 
     st = export.export(con, tmp_path)
-    assert st["precision"] == {"exact": 2, "zip": 2, "city": 0, "none": 0}
+    assert st["precision"] == {"atf": 0, "census": 2, "zip": 2, "city": 0, "none": 0}
     assert len((tmp_path / "geocoding-failures.csv").read_text().splitlines()) == 3
 
     con.execute("INSERT INTO centroids VALUES ('place','NJ|HOBOKEN',34.0,-118.0)")

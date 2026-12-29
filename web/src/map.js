@@ -7,6 +7,7 @@ import atlas from 'us-atlas/states-10m.json'
 import { BASEMAP, REGIONS, TYPE_COLORS, color } from './config.js'
 
 maplibregl.setWorkerUrl(workerUrl)
+const PAD = { top: 100, bottom: 80, left: 20, right: 50 }
 const MAX = 18
 const FALLBACK = { version: 8, sources: { land: { type: 'geojson', data: feature(atlas, atlas.objects.nation) } }, layers: [
   { id: 'bg', type: 'background', paint: { 'background-color': '#dfe5ea' } },
@@ -35,9 +36,9 @@ async function baseStyle() {
 export async function createMap(el, { types, onSelect, onStack, onMove }) {
   const { style, full } = await baseStyle()
   const map = new maplibregl.Map({ container: el, style, bounds: REGIONS.us, maxZoom: MAX, minZoom: 1.5,
-    fitBoundsOptions: { padding: 20 }, dragRotate: false, pitchWithRotate: false, attributionControl: false })
+    fitBoundsOptions: { padding: PAD }, dragRotate: false, pitchWithRotate: false, attributionControl: false })
   map.touchZoomRotate.disableRotation()
-  map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: 'Licensee data: ATF · Geocoding: US Census Bureau' }))
+  map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: 'Licensee data: ATF · Positions: ATF, US Census Bureau' }))
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
   map.addControl(new maplibregl.FullscreenControl({ container: document.getElementById('mapwrap') }), 'top-right')
   map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-left')
@@ -82,7 +83,7 @@ export async function createMap(el, { types, onSelect, onStack, onMove }) {
     map, full, view,
     show: (fc) => src.setData(fc),
     fit: (b, opts) => b && map.fitBounds(b, { padding: 60, maxZoom: 13, ...opts }),
-    region: (r) => map.fitBounds(REGIONS[r], { padding: 20 }),
+    region: (r) => map.fitBounds(REGIONS[r], { padding: PAD }),
     fly: (lon, lat, zoom) => map.flyTo({ center: [lon, lat], zoom, duration: 1200 }),
     highlight: (lon, lat) => map.getSource('sel').setData({ type: 'FeatureCollection', features: lon == null ? [] : [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [lon, lat] } }] }),
   }

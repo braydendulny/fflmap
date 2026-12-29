@@ -1,6 +1,10 @@
-"""Census Bureau batch geocoding, cached in the `geocodes` table.
+"""Positions for licensees.
 
-A match is a position on a street segment, not a rooftop. Addresses Census cannot
+ATF's feed already carries a position for nearly every record. Each one is checked, and
+only addresses without an acceptable one go to the Census Bureau's batch geocoder. Its
+answers are cached in the `geocodes` table, so no address is looked up twice.
+
+A Census match is a position on a street segment, not a rooftop. Addresses Census cannot
 match are never given a street-level point; the exporter shows them at their ZIP
 or city centre, marked approximate.
 """
@@ -36,6 +40,20 @@ def km(a, b):
     la1, lo1, la2, lo2 = map(math.radians, (*a, *b))
     h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
     return 12742 * math.asin(math.sqrt(h))
+
+
+def judge_atf_position(r, zips):
+    """Why ATF's own position cannot be used as a street address, or None if it can."""
+    if r["atf_lat"] is None:
+        return "ATF gives no position for this address"
+    if r["atf_addr_type"] not in config.STREET_LEVEL:
+        return "ATF's position is not at street level"
+    if r["atf_state"] and r["atf_state"] != r["state"]:
+        return f"ATF's position is in another state ({r['atf_state']})"
+    centre = zips.get(r["zip"][:5])
+    if centre and r["atf_zip"][:5] != r["zip"][:5] and km((r["atf_lat"], r["atf_lon"]), centre) > config.GEOCODE_MAX_ZIP_KM:
+        return "ATF's position is too far from the ZIP code"
+    return None
 
 
 def _multipart(name, content):
@@ -74,7 +92,7 @@ def _reject_reason(row, res, zips):
     if len(parts) >= 3 and parts[-2] != row["state"]:
         return f"Match was in another state ({parts[-2]})"
     centre = zips.get(row["zip"])
-    if centre and km((lat, lon), centre) > config.GEOCODE_MAX_ZIP_KM:
+    if centre and parts[-1][:5] != row["zip"] and km((lat, lon), centre) > config.GEOCODE_MAX_ZIP_KM:
         return "Match was too far from the ZIP code"
     return None
 
@@ -84,7 +102,7 @@ def run(con, limit=None, deadline=None, log=print):
     retry = (datetime.now(timezone.utc) - timedelta(days=config.GEOCODE_RETRY_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     todo = con.execute(
         "SELECT rowid AS id,* FROM geocodes g WHERE (status='pending' OR (status='failed' AND last_attempt<?)) "
-        "AND EXISTS (SELECT 1 FROM licensees l WHERE l.address_key=g.address_key) "
+        "AND EXISTS (SELECT 1 FROM licensees l WHERE l.address_key=g.address_key AND l.atf_ok=0) "
         "ORDER BY status DESC, state LIMIT ?", (retry, limit or -1)).fetchall()
     zips = {r["name"]: (r["lat"], r["lon"]) for r in con.execute("SELECT * FROM centroids WHERE kind='zip'")}
     done = 0
