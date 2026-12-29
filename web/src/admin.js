@@ -36,8 +36,7 @@ $('refresh').onsubmit = async (e) => {
   say('Asking GitHub to start the update…')
   try {
     const t0 = Date.now()
-    const { default_branch } = await (await api('../')).json()
-    const r = await api(`workflows/${WORKFLOW}/dispatches`, { method: 'POST', body: JSON.stringify({ ref: default_branch || 'main' }) })
+    const r = await api(`workflows/${WORKFLOW}/dispatches`, { method: 'POST', body: JSON.stringify({ ref: 'main' }) })
     if (!r.ok) return say(r.status === 401 || r.status === 403 || r.status === 404 ? 'GitHub refused the token. It needs Actions: read and write on this repository.' : `GitHub answered ${r.status}.`)
     say('Update started. Waiting for it to finish…')
     const poll = setInterval(async () => {
