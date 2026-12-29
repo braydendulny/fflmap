@@ -47,7 +47,7 @@ function buildLists() {
   const present = new Set(store.r.type)
   $('types').innerHTML = allTypes.map((t) => `<li data-t="${esc(t)}" style="--c:${color(t)}"><label><input type="checkbox" checked><i>${esc(t)}</i><span>${esc(store.status.license_types[t] || 'Unrecognized type')}${present.has(t) ? '' : ' <em>(none in ATF’s list)</em>'}</span></label><button class="n" title="Show only this type"></button></li>`).join('')
   $('key').innerHTML = allTypes.map((t) => `<li data-t="${esc(t)}" style="--c:${color(t)}" title="${esc(store.status.license_types[t] || '')}"><i>${esc(t)}</i><span>${SHORT_NAMES[t] || 'Unrecognized'}</span><button class="n" title="Show only this type"></button></li>`).join('')
-  $('terrs').innerHTML = Object.entries(TERRITORIES).map(([t, s]) => `<li data-r="${t}"><label><input type="checkbox"><span>Territory ${t}<small>${s}</small></span></label><button class="n" aria-label="Show only Territory ${t}">Only</button></li>`).join('')
+  $('terrs').innerHTML = Object.entries(TERRITORIES).map(([t, s]) => `<li data-r="${t}"><label><input type="checkbox"><span>Territory ${t}<small>${s}</small></span></label></li>`).join('')
   $('states').innerHTML = Object.entries(store.states).sort((a, b) => a[1].localeCompare(b[1])).map(([c, n]) => `<li data-s="${c}"><label><input type="checkbox"><span>${n}</span></label><button class="n" title="Zoom to ${n} only"></button></li>`).join('')
 }
 
@@ -121,7 +121,6 @@ function wire() {
     for (const s of terrStates(e.target.closest('li'))) e.target.checked ? f.states.add(s) : f.states.delete(s)
     apply(); f.states.size ? fit() : view.region('us')
   })
-  $('terrs').addEventListener('click', (e) => { if (e.target.matches('.n')) { f.states = new Set(terrStates(e.target.closest('li'))); apply(); fit() } })
   $('states-clear').onclick = () => { f.states = new Set(); apply(); view.region('us') }
   $('state-find').oninput = (e) => { const q = e.target.value.toUpperCase(); for (const li of $('states').children) li.hidden = !(li.textContent.toUpperCase().includes(q) || li.dataset.s === q) }
   $('reset').onclick = () => { clearSearch(); f.types = new Set(allTypes); f.states = new Set(); closePanel(); apply(); view.region('us') }
