@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 
 from . import config
 from .db import current, now
-from .geocode import place_name
+from .geocode import km, place_name
 
 EXACT, ZIP, CITY, NONE = 0, 1, 2, 3     # location precision codes, mirrored in web/src/data.js
 
@@ -64,10 +64,14 @@ def export(con, out=None):
         prec = NONE
         if r["gs"] == "matched":
             lat, lon, prec = r["lat"], r["lon"], EXACT
-        elif p := cent.get(("zip", r["zip"][:5])):
-            (lat, lon), prec = p, ZIP
-        elif p := cent.get(("place", f"{r['state']}|{place_name(r['city'])}")):
-            (lat, lon), prec = p, CITY
+        else:
+            z = cent.get(("zip", r["zip"][:5]))
+            p = cent.get(("place", f"{r['state']}|{place_name(r['city'])}"))
+            # A ZIP far from the stated city is probably a typing error, so the city wins.
+            if z and not (p and km(z, p) > config.ZIP_CITY_MAX_KM):
+                (lat, lon), prec = z, ZIP
+            elif p:
+                (lat, lon), prec = p, CITY
         precision[prec] += 1
         for k, v in (("id", r["license_number"]), ("name", r["license_name"]),
                      ("biz", "" if r["business_name"] == r["license_name"] else r["business_name"]),

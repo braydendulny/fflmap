@@ -1,10 +1,12 @@
 // Map rendering only. Talks to the rest of the app through callbacks.
 import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { feature, mesh } from 'topojson-client'
 import atlas from 'us-atlas/states-10m.json'
 import { BASEMAP, REGIONS, TYPE_COLORS, color } from './config.js'
 
+maplibregl.setWorkerUrl(workerUrl)
 const MAX = 18
 const FALLBACK = { version: 8, sources: { land: { type: 'geojson', data: feature(atlas, atlas.objects.nation) } }, layers: [
   { id: 'bg', type: 'background', paint: { 'background-color': '#dfe5ea' } },

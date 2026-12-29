@@ -51,5 +51,5 @@ input[type=search],input[type=password]{width:100%;padding:8px 10px;border:1px s
 @media(max-width:1180px){.top{flex-wrap:wrap;gap:8px 16px}.stats{order:3;flex-basis:100%;justify-content:flex-start;overflow:auto}.stats div:first-child{padding-left:0;border:0}}
 @media(max-width:820px){.brand h1{white-space:normal}.stats div{padding:0 12px}.stats dd{font-size:16px}#menu{display:block}
 #sidebar{display:none}.side-open #sidebar{display:block;position:absolute;z-index:9;top:56px;left:10px;right:10px;width:auto;bottom:10px;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 24px #0003}body:not(.admin) main{position:relative}
-#panel{top:auto;left:8px;right:8px;bottom:8px;width:auto;max-height:55%}.row{flex-direction:column}}
+#panel{top:auto;left:8px;right:8px;bottom:8px;width:auto;max-height:55%}.row{flex-direction:column}.regions{bottom:64px}}
 @media(max-width:480px){.regions button{padding:6px 8px}}

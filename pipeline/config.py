@@ -30,6 +30,7 @@ GEOCODE_BATCH = 2500       # Census allows 10,000; smaller batches time out less
 GEOCODE_PAUSE = 2.0
 GEOCODE_RETRY_DAYS = 90    # failed addresses are tried again after this long
 GEOCODE_MAX_ZIP_KM = 60    # a match further than this from its ZIP is rejected
+ZIP_CITY_MAX_KM = 150       # beyond this a ZIP and its city are treated as contradicting
 GAZETTEER_BASE = "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/"
 
 LICENSE_TYPES = {

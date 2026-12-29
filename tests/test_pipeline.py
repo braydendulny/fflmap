@@ -124,3 +124,6 @@ def test_geocoding_caches_and_rejects_bad_matches(monkeypatch, tmp_path):
     st = export.export(con, tmp_path)
     assert st["precision"] == {"exact": 2, "zip": 2, "city": 0, "none": 0}
     assert len((tmp_path / "geocoding-failures.csv").read_text().splitlines()) == 3
+
+    con.execute("INSERT INTO centroids VALUES ('place','NJ|HOBOKEN',34.0,-118.0)")
+    assert export.export(con, tmp_path)["precision"]["city"] == 2   # ZIP contradicts the city
