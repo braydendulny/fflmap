@@ -53,8 +53,20 @@ jobs:
           VITE_REPO: ${{ github.repository }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
-        with: { path: dist }
-      - uses: actions/deploy-pages@v4
+        # A re-run keeps the earlier upload, so each attempt needs its own name.
+        with: { path: dist, name: 'github-pages-${{ github.run_attempt }}' }
+      - name: Publish
+        id: publish
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+        with: { artifact_name: 'github-pages-${{ github.run_attempt }}' }
+      # GitHub sometimes cannot see a new upload for a few seconds.
+      - if: steps.publish.outcome == 'failure'
+        run: sleep 45
+      - name: Publish, second try
+        if: steps.publish.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        with: { artifact_name: 'github-pages-${{ github.run_attempt }}' }
       - name: Keep the schedule switched on
         if: github.event_name == 'schedule'
         # GitHub pauses schedules in repositories with no activity for 60 days.
