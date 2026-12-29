@@ -38,7 +38,6 @@ function stats(s) {
   const cell = (k, v, t = '') => `<div title="${esc(t)}"><dt>${k}</dt><dd>${v}</dd></div>`
   $('stats').innerHTML = cell('Records', num(d.record_count)) +
     cell('Geocoded', `${num(s.precision.atf + s.precision.census)} <small>${Math.round(100 * (s.precision.atf + s.precision.census) / d.record_count)}%</small>`, 'Matched to a street address') +
-    cell('Approximate', num(s.precision.zip + s.precision.city), 'Shown at a ZIP or city center') +
     cell('New', first ? '—' : num(d.new_count), first ? 'First list loaded, so there is nothing to compare with yet' : `Compared with the previous list`) +
     cell('Removed', first ? '—' : num(d.removed_count), first ? 'First list loaded, so there is nothing to compare with yet' : `Compared with the previous list`) +
     cell('Last ATF update', day(s.last_success), when(s.last_success))
