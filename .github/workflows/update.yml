@@ -1,0 +1,74 @@
+# Checks daily, but only contacts ATF once 14 days have passed since the last success.
+# Cron cannot express "every 14 days", and a daily check also retries a failed update
+# the next day and continues any unfinished geocoding.
+name: Update FFL data
+on:
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+    inputs:
+      file_url:
+        description: 'Optional: atf.gov link to one listing file, used only if automatic discovery fails'
+        default: ''
+      edition:
+        description: 'Edition of that file, as YYYY-MM'
+        default: ''
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+  actions: write
+concurrency:
+  group: ffl-update
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13', cache: pip }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: pip install -r requirements.txt pytest && npm ci
+      - name: Test the code before it touches data
+        run: python -m pytest -q && npm test
+      - name: Restore the database
+        run: python -m pipeline.storage pull
+      - name: Update
+        id: update
+        env:
+          FILE_URL: ${{ inputs.file_url }}
+          EDITION: ${{ inputs.edition }}
+        run: |
+          set +e
+          case "$GITHUB_EVENT_NAME" in
+            workflow_dispatch) python -m pipeline.run update --trigger manual ${FILE_URL:+--file "$FILE_URL"} ${EDITION:+--edition "$EDITION"} ;;
+            schedule) python -m pipeline.run update --trigger schedule ;;
+            push) python -m pipeline.run export ;;
+          esac
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+      - name: Save the database and the original ATF file
+        if: github.event_name != 'push'
+        run: python -m pipeline.storage push
+      - name: Build the site
+        run: npm run build
+        env:
+          VITE_REPO: ${{ github.repository }}
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: dist }
+      - uses: actions/deploy-pages@v4
+      - name: Keep the schedule switched on
+        if: github.event_name == 'schedule'
+        # GitHub pauses schedules in repositories with no activity for 60 days.
+        run: gh api -X PUT "repos/$GH_REPO/actions/workflows/update.yml/enable"
+      - name: Report a failed update
+        # Runs after the deploy, so the site already shows the failure. GitHub emails the owner.
+        if: steps.update.outputs.code != '0'
+        run: echo "::error::The update failed. The previous data is still live. See the admin page." && exit 1

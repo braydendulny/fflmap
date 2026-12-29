@@ -1,0 +1,143 @@
+import { Store, day, edition, esc, getJSON, notices, num, PRECISION, when } from './data.js'
+import { color } from './config.js'
+import { createMap } from './map.js'
+import { showRecord, showStack } from './panel.js'
+
+const $ = (id) => document.getElementById(id)
+const f = { types: new Set(), states: new Set(), query: '', scope: null }
+let store, view, result, allTypes
+
+async function start() {
+  let status
+  try { status = await getJSON(`./data/status.json?t=${Date.now()}`) } catch {
+    return fail('The dataset could not be loaded. Reload the page to try again.')
+  }
+  $('notices').innerHTML = notices(status).map(([k, t]) => `<p class="${k}">${esc(t)}</p>`).join('')
+  if (!status.dataset) { $('edition').textContent = 'No ATF data loaded yet'; return fail('No ATF list has been loaded yet. Run the update job from the admin page.') }
+  let records
+  try { records = await getJSON(`./data/records.json?v=${status.version}`) } catch {
+    return fail('The licensee records could not be loaded. Reload the page to try again.')
+  }
+  store = new Store(records, status)
+  allTypes = [...new Set([...Object.keys(status.license_types), ...records.type])].sort()
+  allTypes.forEach((t) => f.types.add(t))
+  stats(status)
+  buildLists()
+  view = await createMap($('map'), { types: allTypes, onSelect: select, onStack: stack, onMove: inView })
+  if (!view.full) $('notices').insertAdjacentHTML('beforeend', '<p class="info">Street map tiles are unavailable, so only state outlines are shown.</p>')
+  wire()
+  apply()
+  $('loading').hidden = true
+  window.__ffl = { store, view, f, apply, get result() { return result } }   // used by the browser tests
+}
+function fail(t) { $('loading').innerHTML = esc(t); $('loading').classList.add('err') }
+
+function stats(s) {
+  const d = s.dataset, first = d.new_count == null
+  $('edition').textContent = `ATF ${edition(d.edition)} edition · updated ${day(s.last_success)}`
+  const cell = (k, v, t = '') => `<div title="${esc(t)}"><dt>${k}</dt><dd>${v}</dd></div>`
+  $('stats').innerHTML = cell('Records', num(d.record_count)) +
+    cell('Geocoded', `${num(s.precision.exact)} <small>${Math.round(100 * s.precision.exact / d.record_count)}%</small>`, 'Matched to a street address') +
+    cell('Approximate', num(s.precision.zip + s.precision.city), 'Shown at a ZIP or city center') +
+    cell('New', first ? '—' : num(d.new_count), first ? 'First edition loaded, so there is nothing to compare with yet' : `Compared with the previous edition`) +
+    cell('Removed', first ? '—' : num(d.removed_count), first ? 'First edition loaded, so there is nothing to compare with yet' : `Compared with the previous edition`) +
+    cell('Last ATF update', day(s.last_success), when(s.last_success))
+}
+
+function buildLists() {
+  $('types').innerHTML = allTypes.map((t) => `<li data-t="${esc(t)}" style="--c:${color(t)}"><label><input type="checkbox" checked><i>${esc(t)}</i><span>${esc(store.status.license_types[t] || 'Unrecognized type')}</span></label><button class="n" title="Show only this type"></button></li>`).join('')
+  $('states').innerHTML = Object.entries(store.states).sort((a, b) => a[1].localeCompare(b[1])).map(([c, n]) => `<li data-s="${c}"><label><input type="checkbox"><span>${n}</span></label><button class="n" title="Zoom to ${n} only"></button></li>`).join('')
+}
+
+function apply() {
+  result = store.filter(f)
+  view.show(store.geojson(result.rows))
+  for (const li of $('types').children) {
+    li.querySelector('input').checked = f.types.has(li.dataset.t)
+    li.querySelector('.n').textContent = num(result.byType[li.dataset.t] || 0)
+  }
+  for (const li of $('states').children) {
+    li.querySelector('input').checked = f.states.has(li.dataset.s)
+    li.querySelector('.n').textContent = num(result.byState[li.dataset.s] || 0)
+  }
+  $('q-clear').hidden = !$('q').value
+  inView(view.view())
+}
+
+function inView(b) {
+  if (!result) return
+  const off = result.rows.length - result.mapped
+  $('count').innerHTML = `<b>${num(result.rows.length)}</b> matching · <b>${num(store.countIn(result.rows, b))}</b> in view${off ? ` · ${num(off)} without a location` : ''}`
+}
+
+const fit = () => view.fit(store.bounds(result.rows))
+function closePanel() { $('panel').hidden = true; delete $('panel').dataset.row; view.highlight() }
+function select(i) {
+  $('panel').dataset.row = i
+  view.highlight(store.r.lon[i], store.r.lat[i])
+  showRecord($('panel'), store, i, closePanel)
+}
+function stack(rows) {
+  view.highlight(store.r.lon[rows[0]], store.r.lat[rows[0]])
+  showStack($('panel'), store, rows, select, closePanel)
+}
+function clearSearch() { $('q').value = ''; f.query = ''; f.scope = null; hideSuggest() }
+function hideSuggest() { $('suggest').hidden = true; $('q').setAttribute('aria-expanded', 'false') }
+
+function wire() {
+  $('types').addEventListener('change', (e) => {
+    const t = e.target.closest('li').dataset.t
+    e.target.checked ? f.types.add(t) : f.types.delete(t); apply()
+  })
+  $('types').addEventListener('click', (e) => { if (e.target.matches('.n')) { f.types = new Set([e.target.closest('li').dataset.t]); apply() } })
+  $('types-all').onclick = () => { f.types = new Set(allTypes); apply() }
+  $('types-none').onclick = () => { f.types = new Set(); apply() }
+  $('states').addEventListener('change', (e) => {
+    const s = e.target.closest('li').dataset.s
+    e.target.checked ? f.states.add(s) : f.states.delete(s); apply(); f.states.size ? fit() : view.region('us')
+  })
+  $('states').addEventListener('click', (e) => { if (e.target.matches('.n')) { f.states = new Set([e.target.closest('li').dataset.s]); apply(); fit() } })
+  $('states-clear').onclick = () => { f.states = new Set(); apply(); view.region('us') }
+  $('state-find').oninput = (e) => { const q = e.target.value.toUpperCase(); for (const li of $('states').children) li.hidden = !(li.textContent.toUpperCase().includes(q) || li.dataset.s === q) }
+  $('reset').onclick = () => { clearSearch(); f.types = new Set(allTypes); f.states = new Set(); closePanel(); apply(); view.region('us') }
+  $('menu').onclick = () => { const on = document.body.classList.toggle('side-open'); $('menu').setAttribute('aria-expanded', on) }
+  document.querySelector('.regions').onclick = (e) => e.target.dataset.r && view.region(e.target.dataset.r)
+
+  let timer, items = [], at = -1
+  const draw = () => {
+    $('suggest').innerHTML = items.map((s, k) => `<li role="option" data-k="${k}" aria-selected="${k === at}"><small>${s.kind}</small><b>${esc(s.label)}</b><span>${s.count ? num(s.count) : esc(s.sub || '')}</span></li>`).join('')
+    $('suggest').hidden = !items.length
+    $('q').setAttribute('aria-expanded', String(!!items.length))
+  }
+  $('q').oninput = () => {
+    clearTimeout(timer)
+    timer = setTimeout(() => { f.query = $('q').value; f.scope = null; at = -1; items = store.suggest(f.query); draw(); apply() }, 150)
+  }
+  $('q').onkeydown = (e) => {
+    if (e.key === 'Escape') return hideSuggest()
+    if (e.key === 'Enter') { clearTimeout(timer); f.query = $('q').value; items = store.suggest(f.query); if (at >= 0 && items[at]) pick(items[at]); else { f.scope = null; hideSuggest(); apply(); fit() } }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); at = (at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % (items.length || 1); draw() }
+  }
+  $('suggest').onmousedown = (e) => { const li = e.target.closest('li'); if (li) { e.preventDefault(); pick(items[li.dataset.k]) } }
+  $('q').onblur = hideSuggest
+  $('q-clear').onclick = () => { clearSearch(); apply(); view.region('us') }
+
+  function pick(s) {
+    clearTimeout(timer)
+    hideSuggest()
+    $('q').value = s.label
+    if (s.row != null) {
+      f.query = store.r.id[s.row]; f.scope = null
+      f.types.add(store.r.type[s.row])
+      if (f.states.size) f.states.add(store.r.state[s.row])
+      apply(); select(s.row)
+      const p = store.r.prec[s.row]
+      if (p !== PRECISION.NONE) view.fly(store.r.lon[s.row], store.r.lat[s.row], p === PRECISION.EXACT ? 15 : 11)
+    } else {
+      f.query = ''; f.scope = { state: s.state, city: s.city, zip: s.zip }
+      if (s.state && f.states.size) f.states = new Set()
+      apply(); fit()
+    }
+  }
+}
+start()

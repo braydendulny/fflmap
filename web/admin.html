@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin · US FFL Map</title><meta name="robots" content="noindex">
+<link rel="stylesheet" href="./src/styles.css">
+</head>
+<body class="admin">
+<header class="top"><div class="brand"><h1>Data administration</h1><p id="sub">Loading…</p></div><a class="btn admin-link" href="./">Back to map</a></header>
+<div id="notices" role="status"></div>
+<main>
+  <dl class="cards" id="cards"></dl>
+  <section class="box">
+    <h2>Refresh from ATF now</h2>
+    <p>This starts the real update job on GitHub: download, validate, compare, geocode and publish. The current map stays up until the new data passes validation.</p>
+    <form id="refresh"><label for="token">GitHub access token</label>
+      <div class="row"><input id="token" type="password" autocomplete="off" placeholder="Fine-grained token with Actions: read and write"><button class="btn primary" type="submit">Start refresh</button></div>
+      <p class="hint">The token goes only to GitHub and is forgotten when you close this tab. You can also start the job from <a id="gh" target="_blank" rel="noopener">the Actions page</a> without one.</p></form>
+    <p id="refresh-status" role="status"></p>
+  </section>
+  <section class="box"><h2>Update history</h2><div class="scroll"><table id="runs"></table></div></section>
+  <section class="box"><h2>Geocoding failures</h2><p id="fail"></p></section>
+</main>
+<script type="module" src="./src/admin.js"></script>
+</body></html>

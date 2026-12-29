@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>US Federal Firearms Licensee Map</title>
+<meta name="description" content="Interactive map of ATF-published Federal Firearms Licensees, refreshed every 14 days.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6' fill='%23257de0'/></svg>">
+<link rel="stylesheet" href="./src/styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><h1>US Federal Firearms Licensees</h1><p id="edition">Loading ATF data…</p></div>
+  <dl class="stats" id="stats"></dl>
+  <a class="btn admin-link" href="./admin.html">Admin</a>
+</header>
+<div id="notices" role="status"></div>
+<main>
+  <aside id="sidebar" aria-label="Filters">
+    <div class="side-head"><h2>Filters</h2><button class="link" id="reset">Reset all</button></div>
+    <section>
+      <div class="sec-head"><h3>License type</h3><span><button class="link" id="types-all">Select all</button> <button class="link" id="types-none">Clear</button></span></div>
+      <ul class="types" id="types"></ul>
+      <p class="hint">Click a count to show only that type. The colors and numbers are the map legend.</p>
+      <p class="legend"><i class="dot solid"></i>Matched to its street address <br><i class="dot ring"></i>Approximate: ZIP or city center</p>
+    </section>
+    <section>
+      <div class="sec-head"><h3>State</h3><button class="link" id="states-clear">All states</button></div>
+      <input type="search" id="state-find" placeholder="Find a state" aria-label="Find a state">
+      <ul class="states" id="states"></ul>
+    </section>
+  </aside>
+  <div id="mapwrap">
+    <div class="searchbar">
+      <button id="menu" class="btn" aria-expanded="false" aria-controls="sidebar">Filters</button>
+      <div class="search"><input id="q" type="search" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="suggest"
+        placeholder="Name, city, state, ZIP or license number" aria-label="Search licensees"><button id="q-clear" hidden aria-label="Clear search">×</button>
+        <ul id="suggest" role="listbox" hidden></ul></div>
+    </div>
+    <div id="count" class="count" aria-live="polite"></div>
+    <div class="regions"><button data-r="us">All US</button><button data-r="l48">Lower 48</button><button data-r="ak">Alaska</button><button data-r="hi">Hawaii</button></div>
+    <div id="map"></div>
+    <div id="loading"><span></span>Loading licensees…</div>
+    <aside id="panel" aria-label="Licensee details" hidden></aside>
+  </div>
+</main>
+<script type="module" src="./src/main.js"></script>
+</body></html>
