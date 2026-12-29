@@ -1,5 +1,5 @@
 import { Store, isApprox, day, edition, esc, getJSON, notices, num, PRECISION, when } from './data.js'
-import { TERRITORIES, color } from './config.js'
+import { SHORT_NAMES, TERRITORIES, color } from './config.js'
 import { createMap } from './map.js'
 import { showRecord, showStack } from './panel.js'
 
@@ -47,6 +47,7 @@ function stats(s) {
 function buildLists() {
   const present = new Set(store.r.type)
   $('types').innerHTML = allTypes.map((t) => `<li data-t="${esc(t)}" style="--c:${color(t)}"><label><input type="checkbox" checked><i>${esc(t)}</i><span>${esc(store.status.license_types[t] || 'Unrecognized type')}${present.has(t) ? '' : ' <em>(none in ATF’s list)</em>'}</span></label><button class="n" title="Show only this type"></button></li>`).join('')
+  $('key').innerHTML = allTypes.map((t) => `<li data-t="${esc(t)}" style="--c:${color(t)}" title="${esc(store.status.license_types[t] || '')}"><i>${esc(t)}</i><span>${SHORT_NAMES[t] || 'Unrecognized'}</span><button class="n" title="Show only this type"></button></li>`).join('')
   $('terrs').innerHTML = Object.entries(TERRITORIES).map(([t, s]) => `<li data-r="${t}"><label><input type="checkbox"><span>Territory ${t}<small>${s}</small></span></label><button class="n" title="Show only Territory ${t}"></button></li>`).join('')
   $('states').innerHTML = Object.entries(store.states).sort((a, b) => a[1].localeCompare(b[1])).map(([c, n]) => `<li data-s="${c}"><label><input type="checkbox"><span>${n}</span></label><button class="n" title="Zoom to ${n} only"></button></li>`).join('')
 }
@@ -56,6 +57,10 @@ function apply() {
   view.show(store.geojson(result.rows))
   for (const li of $('types').children) {
     li.querySelector('input').checked = f.types.has(li.dataset.t)
+    li.querySelector('.n').textContent = num(result.byType[li.dataset.t] || 0)
+  }
+  for (const li of $('key').children) {
+    li.classList.toggle('off', !f.types.has(li.dataset.t))
     li.querySelector('.n').textContent = num(result.byType[li.dataset.t] || 0)
   }
   for (const li of $('states').children) {
@@ -68,9 +73,16 @@ function apply() {
     box.indeterminate = on > 0 && on < st.length
     li.querySelector('.n').textContent = num(st.reduce((n, s) => n + (result.byState[s] || 0), 0))
   }
+  const terrs = [...$('terrs').children].filter((li) => li.querySelector('input').checked).map((li) => li.dataset.r)
+  const part = [...$('terrs').children].some((li) => li.querySelector('input').indeterminate)
+  $('types-sum').textContent = f.types.size === allTypes.length ? 'All types' : pickText([...f.types].sort().map((t) => `Type ${t}`), 'types', 'No types selected')
+  $('terrs-sum').textContent = terrs.length ? `Territory ${terrs.join(', ')}${part ? ' and other states' : ''}` : part ? 'Custom states' : 'All territories'
+  $('states-sum').textContent = pickText([...f.states].map((s) => store.states[s]).sort(), 'states', 'All states')
   $('q-clear').hidden = !$('q').value
   inView(view.view())
 }
+
+const pickText = (names, what, none) => (!names.length ? none : names.length <= 2 ? names.join(', ') : `${names.length} ${what} selected`)
 
 function inView(b) {
   if (!result) return
@@ -98,7 +110,7 @@ function wire() {
     const t = e.target.closest('li').dataset.t
     e.target.checked ? f.types.add(t) : f.types.delete(t); apply()
   })
-  $('types').addEventListener('click', (e) => { if (e.target.matches('.n')) { f.types = new Set([e.target.closest('li').dataset.t]); apply() } })
+  for (const id of ['types', 'key']) $(id).addEventListener('click', (e) => { if (e.target.matches('.n')) { f.types = new Set([e.target.closest('li').dataset.t]); apply() } })
   $('types-all').onclick = () => { f.types = new Set(allTypes); apply() }
   $('types-none').onclick = () => { f.types = new Set(); apply() }
   $('states').addEventListener('change', (e) => {
@@ -115,6 +127,14 @@ function wire() {
   $('states-clear').onclick = () => { f.states = new Set(); apply(); view.region('us') }
   $('state-find').oninput = (e) => { const q = e.target.value.toUpperCase(); for (const li of $('states').children) li.hidden = !(li.textContent.toUpperCase().includes(q) || li.dataset.s === q) }
   $('reset').onclick = () => { clearSearch(); f.types = new Set(allTypes); f.states = new Set(); closePanel(); apply(); view.region('us') }
+  // The shared name in index.html keeps one dropdown open at a time. Close on click, not on
+  // press: closing moves the legend, so an early close would make its counts miss the click.
+  const drops = [...document.querySelectorAll('.dd')]
+  document.addEventListener('click', (e) => { if (!e.target.closest('.dd')) drops.forEach((d) => (d.open = false)) })
+  $('sidebar').addEventListener('keydown', (e) => {
+    const d = e.key === 'Escape' && drops.find((x) => x.open)
+    if (d) { d.open = false; d.querySelector('summary').focus() }
+  })
   $('menu').onclick = () => { const on = document.body.classList.toggle('side-open'); $('menu').setAttribute('aria-expanded', on) }
   document.querySelector('.regions').onclick = (e) => e.target.dataset.r && view.region(e.target.dataset.r)
 

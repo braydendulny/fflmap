@@ -17,21 +17,30 @@
 <main>
   <aside id="sidebar" aria-label="Filters">
     <div class="side-head"><h2>Filters</h2><button class="link" id="reset">Reset all</button></div>
-    <section>
-      <div class="sec-head"><h3>License type</h3><span><button class="link" id="types-all">Select all</button> <button class="link" id="types-none">Clear</button></span></div>
-      <ul class="types" id="types"></ul>
-      <p class="hint">Click a count to show only that type. The colors and numbers are the map legend.</p>
-      <p class="legend"><i class="dot solid"></i>Matched to its street address <br><i class="dot ring"></i>Approximate: ZIP or city center</p>
-    </section>
-    <section>
-      <div class="sec-head"><h3>Territory</h3></div>
-      <ul class="states" id="terrs"></ul>
-    </section>
-    <section>
-      <div class="sec-head"><h3>State</h3><button class="link" id="states-clear">All states</button></div>
-      <input type="search" id="state-find" placeholder="Find a state" aria-label="Find a state">
-      <ul class="states" id="states"></ul>
-    </section>
+    <h3 id="types-l">License type</h3>
+    <details class="dd" name="filter" id="types-dd"><summary aria-labelledby="types-l types-sum"><span id="types-sum"></span></summary>
+      <div class="dd-body">
+        <div class="dd-act"><button class="link" id="types-all">Select all</button><button class="link" id="types-none">Clear</button></div>
+        <ul class="types" id="types"></ul>
+      </div>
+    </details>
+    <h3 id="terrs-l">Territory</h3>
+    <details class="dd" name="filter" id="terrs-dd"><summary aria-labelledby="terrs-l terrs-sum"><span id="terrs-sum"></span></summary>
+      <div class="dd-body">
+        <ul class="states" id="terrs"></ul>
+      </div>
+    </details>
+    <h3 id="states-l">State</h3>
+    <details class="dd" name="filter" id="states-dd"><summary aria-labelledby="states-l states-sum"><span id="states-sum"></span></summary>
+      <div class="dd-body">
+        <div class="dd-act"><input type="search" id="state-find" placeholder="Find a state" aria-label="Find a state"><button class="link" id="states-clear">All states</button></div>
+        <ul class="states" id="states"></ul>
+      </div>
+    </details>
+    <h3>Map legend</h3>
+    <ul class="key" id="key"></ul>
+    <p class="legend"><i class="dot solid"></i>Matched to its street address <br><i class="dot ring"></i>Approximate: ZIP or city center</p>
+    <p class="hint">Click any count to show only that group.</p>
   </aside>
   <div id="mapwrap">
     <div class="searchbar">

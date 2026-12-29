@@ -3,6 +3,11 @@ export const TYPE_COLORS = {
   '01': '#257de0', '02': '#f47230', '03': '#00b894', '06': '#f2a600', '07': '#6a4ce2',
   '08': '#ee7fac', '09': '#ec4647', '10': '#008a17', '11': '#4a5563',
 }
+// Short names for the legend. The full official names come from the pipeline.
+export const SHORT_NAMES = {
+  '01': 'Dealer', '02': 'Pawnbroker', '03': 'Collector', '06': 'Ammunition maker', '07': 'Firearms maker', '08': 'Importer',
+  '09': 'Destructive device dealer', '10': 'Destructive device maker', '11': 'Destructive device importer',
+}
 export const OTHER_COLOR = '#8a8f98'
 export const color = (t) => TYPE_COLORS[t] || OTHER_COLOR
 export const BASEMAP = 'https://tiles.openfreemap.org/styles/positron'
