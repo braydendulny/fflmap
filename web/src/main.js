@@ -47,7 +47,7 @@ function buildLists() {
   const present = new Set(store.r.type)
   $('types').innerHTML = allTypes.map((t) => `<li data-t="${esc(t)}" style="--c:${color(t)}"><label><input type="checkbox" checked><i>${esc(t)}</i><span>${esc(store.status.license_types[t] || 'Unrecognized type')}${present.has(t) ? '' : ' <em>(none in ATF’s list)</em>'}</span></label><button class="n" title="Show only this type"></button></li>`).join('')
   $('key').innerHTML = allTypes.map((t) => `<li data-t="${esc(t)}" style="--c:${color(t)}" title="${esc(store.status.license_types[t] || '')}"><i>${esc(t)}</i><span>${SHORT_NAMES[t] || 'Unrecognized'}</span><button class="n" title="Show only this type"></button></li>`).join('')
-  $('terrs').innerHTML = Object.entries(TERRITORIES).map(([t, s]) => `<li data-r="${t}"><label><input type="checkbox"><span>Territory ${t}<small>${s}</small></span></label><button class="n" title="Show only Territory ${t}"></button></li>`).join('')
+  $('terrs').innerHTML = Object.entries(TERRITORIES).map(([t, s]) => `<li data-r="${t}"><label><input type="checkbox"><span>Territory ${t}<small>${s}</small></span></label><button class="n" aria-label="Show only Territory ${t}">Only</button></li>`).join('')
   $('states').innerHTML = Object.entries(store.states).sort((a, b) => a[1].localeCompare(b[1])).map(([c, n]) => `<li data-s="${c}"><label><input type="checkbox"><span>${n}</span></label><button class="n" title="Zoom to ${n} only"></button></li>`).join('')
 }
 
@@ -70,7 +70,6 @@ function apply() {
     const st = terrStates(li), on = st.filter((s) => f.states.has(s)).length, box = li.querySelector('input')
     box.checked = on === st.length
     box.indeterminate = on > 0 && on < st.length
-    li.querySelector('.n').textContent = num(st.reduce((n, s) => n + (result.byState[s] || 0), 0))
   }
   const terrs = [...$('terrs').children].filter((li) => li.querySelector('input').checked).map((li) => li.dataset.r)
   const part = [...$('terrs').children].some((li) => li.querySelector('input').indeterminate)
