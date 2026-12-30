@@ -11,13 +11,20 @@ import hashlib
 import json
 import sys
 import time
+from datetime import datetime, timedelta, timezone
 
 from . import atf, config, db, export, geocode, parse, validate
 
 
 def is_due(con):
+    """True on the day the 14 days end, whatever time of day the last success was.
+
+    Without the half-day allowance, a morning run would miss an afternoon due time
+    and every refresh would slip to day 15.
+    """
     _, due = export.schedule(con)
-    return due is None or db.now() >= due
+    soon = datetime.now(timezone.utc) + timedelta(hours=12)
+    return due is None or soon.strftime("%Y-%m-%dT%H:%M:%SZ") >= due
 
 
 def update(con, trigger, source_file=None, edition=None):

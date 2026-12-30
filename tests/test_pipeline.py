@@ -1,6 +1,7 @@
 """Rows here are invented test inputs. They never reach the application's data."""
 import json
 import re
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -165,3 +166,12 @@ def test_geocoding_caches_and_rejects_bad_matches(monkeypatch, tmp_path):
 
     con.execute("INSERT INTO centroids VALUES ('place','NJ|HOBOKEN',34.0,-118.0)")
     assert export.export(con, tmp_path)["precision"]["city"] == 2   # ZIP contradicts the city
+
+
+@pytest.mark.parametrize("days,due", [(1, False), (13, False), (13.8, True), (15, True)])
+def test_refresh_is_due_on_day_14(days, due):
+    con = db.connect(":memory:")
+    assert run.is_due(con)
+    done = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    con.execute("INSERT INTO update_runs(status,finished_at) VALUES ('success',?)", (done,))
+    assert run.is_due(con) is due
